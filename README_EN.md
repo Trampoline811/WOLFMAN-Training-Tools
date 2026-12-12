@@ -15,12 +15,13 @@ English | [中文](README.md)
 
 ## What is localized
 
-- **Mod UI text**: all F2 menu pages, hitbox legend, system messages and guide descriptions (~120 strings) translated into Chinese. English and French remain selectable (F2 → Settings → Language).
+- **Mod UI text**: all F2 menu pages (navigation, page content, buttons, sliders, hint bars, footer) and system messages (~500 strings) translated into Chinese. English and French remain selectable (F2 → Settings → Language).
+- **F1 live frame meter**: state names (Startup / Active / Recovery / Hitstun …), the summary line (Startup X / Total Y / Advantage Z), player labels, and Safe Jump / Meaty badges are all in Chinese.
 - **Default language**: Chinese on first launch (the Chinese text replaces the Moroccan Darija slot, which is no longer available).
 - **User guide**: a 24-page Chinese PDF ships with the release package and is also downloadable separately.
 - Terms follow the glossary in [docs/zh-CN/terminology.md](docs/zh-CN/terminology.md). Numeric nomenclature (236P), key names (F1–F9) and community abbreviations are kept as-is.
 
-**Not localized**: the character filter list, a few diagnostic status strings, and third-party license texts remain in English.
+**Not localized**: the character filter list, third-party license texts and credits, and internal diagnostic logs / CSV column names remain in English.
 
 **Technical note**: the original mod compiles all strings and fonts into `main.dll`. This edition applies a binary patch — Chinese strings live in an appended `.wolfzh` section, pointer slots are redirected, the ImGui glyph ranges are extended with CJK, and the default language is switched to Chinese. The installer's checksum manifest is updated accordingly. Patch tooling and the audit log live in `tools/` (in this repository).
 

@@ -8,8 +8,10 @@
 5. 菜单字体构建器（0x23be0）的真实范围数组 {0x20,0x7E,0}（纯 ASCII，28 个菜单
    字体构建全部经 lea rbp 引用它；英法文串均为去重音 ASCII，故原作者只配 ASCII）
    ——3 处 lea（0x23c83/0x23df0/0x23e13）重定向自建数组。此项为中文能否渲染的关键。
-6. 默认语言回退 mov ecx,1 → mov ecx,0（模式 B9 01 00 00 00 83 F9 02）
-7. 新节头 + SizeOfImage + PE 校验和
+6. lea 直接引用串重定向（lea_translations.py 底稿）：HUD 状态名、F2 页面内容、
+   页脚栏、状态横幅等 ~340 条 → .wolfzh 中文串
+7. 默认语言回退 mov ecx,1 → mov ecx,0（模式 B9 01 00 00 00 83 F9 02）
+8. 新节头 + SizeOfImage + PE 校验和
 
 用法：python tools/patch_dll.py [--dry-run] [--dll 原版路径] [--out 输出路径]
 """
@@ -33,7 +35,7 @@ RVA_GETTER_FREE = 0xC6970
 RVA_ADDFONT = 0xC2EB0
 OLD_RANGES_SIG = b"\x20\x00\xff\x00\x00\x00"   # {0x20,0xFF,0} 范围数组特征
 SECTION_NAME = b".wolfzh\0\0"
-SECTION_SIZE = 0x2000
+SECTION_SIZE = 0x6000
 
 PHT_SIZE = 0x194564
 
@@ -325,6 +327,65 @@ def main():
                         f"菜单构建器 ASCII 范围 @{pe.off2va(toff):#x} → 自建数组"))
     ascii_refs_after = find_lea_refs_to(data, pe, set(ascii_arrays))
     assert len(ascii_refs_after) == 0, "仍有 ASCII 范围数组引用未重定向"
+
+    # ---------- 4f. lea 引用字符串重定向（F2/HUD 全面汉化） ----------
+    # 底稿 lea_translations.py：[（被替换原文, 中文)]。按 \\0原文\\0 精确检索全部
+    # 出现位置；仅重定向 lea 引用的出现位置（槽位引用走 decisions.tsv，避免改动
+    # 三元组的英/法分支）；一并覆盖代码直接 lea 的单语串（HUD 状态名、页脚等）。
+    from lea_translations import LEA_TRANSLATIONS
+    text_sec = next(s for s in pe.sections if s["name"] == ".text")
+    # 预扫描全部 rip-lea，建 目标VA → [指令文件偏移] 索引
+    lea_index = {}
+    for i in range(text_sec["roff"], text_sec["roff"] + text_sec["rsize"] - 7):
+        if data[i] not in (0x48, 0x4C) or data[i + 1] != 0x8D or data[i + 2] & 0xC7 != 0x05:
+            continue
+        (disp,) = struct.unpack_from("<i", data, i + 3)
+        tgt = pe.off2va(i) + 7 + disp
+        lea_index.setdefault(tgt, []).append(i)
+
+    n_lea_rows = n_lea_rewrites = 0
+    lea_warn = []
+    for src, zh in LEA_TRANSLATIONS:
+        needle = b"\0" + src.encode("utf-8") + b"\0"
+        occurrences = []
+        pos = 0
+        while True:
+            idx = data.find(needle, pos)
+            if idx < 0:
+                break
+            occurrences.append(idx + 1)
+            pos = idx + 1
+        if not occurrences:
+            raise RuntimeError(f"lea 底稿原文未找到：{src!r}")
+        row_rewrites = 0
+        for toff in occurrences:
+            va = pe.off2va(toff)
+            leas = lea_index.get(va, [])
+            if not leas:
+                continue
+            if zh in zh_ptr:
+                new_va = zh_ptr[zh]
+            else:
+                blob = zh.encode("utf-8") + b"\0"
+                aoff = alloc(len(blob))
+                data[aoff:aoff + len(blob)] = blob
+                new_va = new_sec_va + (aoff - new_sec_roff)
+                zh_ptr[zh] = new_va
+            for i in leas:
+                (disp,) = struct.unpack_from("<i", data, i + 3)
+                new_disp = new_va - (pe.off2va(i) + 7)
+                struct.pack_into("<i", data, i + 3, new_disp)
+                changes.append(("lea-str", i + 3, disp, new_disp, f"{src[:40]!r} → 中文"))
+                row_rewrites += 1
+        if row_rewrites:
+            n_lea_rows += 1
+            n_lea_rewrites += row_rewrites
+        else:
+            lea_warn.append(src)
+    print(f"lea 字符串重定向：{len(LEA_TRANSLATIONS)} 条底稿，{n_lea_rows} 条命中"
+          f"（重定向 {n_lea_rewrites} 处 lea），{len(lea_warn)} 条零命中：")
+    for s in lea_warn:
+        print(f"  !! 零 lea 引用（未替换）：{s!r}")
 
     # ---------- 5. 默认语言回退 ----------
     # 语言索引选择模式：mov e32reg,1; cmp e32reg,2; … mov e32reg2,8; cmov…

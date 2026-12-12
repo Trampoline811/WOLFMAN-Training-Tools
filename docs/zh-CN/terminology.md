@@ -154,7 +154,7 @@
 
 ## 七、UI 汉化译名补充（v1.0.1-cn.1）
 
-Mod 界面文案的二进制汉化以本表与 menu-reference.md 为译名基准；全部界面译文的机器可读底稿在仓库 `tools/decisions.tsv`（122 个槽位：槽位地址、英文原文、中文译文），修改译文应先改该表再重新执行补丁脚本。
+Mod 界面文案的二进制汉化以本表与 menu-reference.md 为译名基准；全部界面译文的机器可读底稿在仓库 `tools/decisions.tsv`（槽位地址、英文原文、中文译文），修改译文应先改该表再重新执行补丁脚本。
 
 | 英文 | 中文 | 备注 |
 |------|------|------|
@@ -165,3 +165,54 @@ Mod 界面文案的二进制汉化以本表与 menu-reference.md 为译名基准
 | About and Credits | 关于与致谢 | 关于页副标题 |
 | Save State / Load State | 即时存档 / 读取状态 | 存档页副标题 |
 | 中文 | 语言下拉首项 | 顶替原「Darija (Latin)」槽位 |
+
+## 八、界面全面汉化译名补充（v1.0.1-cn.1 第二批）
+
+第二批覆盖 F1 实时帧数框与 F2 各页面的 lea 直接引用文案，底稿在 `tools/lea_translations.py`（原文 → 中文），与 decisions.tsv 一并通过补丁脚本生效。
+
+### 8.1 帧数表状态名（F1 悬停提示与图例）
+
+| 英文 | 中文 | 备注 |
+|------|------|------|
+| Startup / Active / Recovery | 启动 / 持续 / 恢复 | 术语表既有译名的单词形 |
+| Hitstun / Blockstun | 受击硬直 / 防御硬直 | |
+| Stop / freeze candidate | 停顿 / 卡帧候选 | FreezeCandidate（卡帧候选）为同一状态的键名形 |
+| Free gap / Gap | 自由间隙 / 间隙 | |
+| Neutral | 中立 | 色块状态语境 |
+| Pre-jump / Airborne / Landing | 起跳前摇 / 滞空 / 落地 | |
+| Guard ready / Throw sequence / Captured | 防御就绪 / 投技序列 / 被捕捉 | |
+| Knockdown / Ukemi | 倒地 / 受身 | |
+| Unclassified attack / Unknown | 未分类攻击 / 未知 | |
+
+### 8.2 帧数框汇总行与徽章
+
+| 英文 | 中文 | 备注 |
+|------|------|------|
+| Startup X / Total Y / Advantage ±Z | 启动 X / 总计 Y / 优势 ±Z | 汇总行格式串 |
+| KD Advantage / Air Hit Advantage / Air Total | 倒地优势 / 空中命中优势 / 空中总计 | |
+| SAFE JUMP / UNSAFE JUMP | 安全跳 / 不安全跳 | 画面徽章 |
+| PERFECT MEATY / EARLY / LATE | 完美压起身 / 过早 / 过晚 | 画面徽章 |
+
+### 8.3 分析器判定词
+
+| 英文 | 中文 | 备注 |
+|------|------|------|
+| None / Pending | 无 / 等待中 | 安全跳判定 |
+| WakeContact (untested) | 起身接触（未验证） | |
+| Blocked (reversal blocked) | 被防（确反被防） | |
+| Hit (unsafe) / NoContact | 命中（不安全）/ 无接触 | |
+| Inconclusive | 无法判定 | |
+| Perfect / Late / Early | 完美 / 过晚 / 过早 | 压起身判定 |
+| Whiff (no contact) | 挥空（无接触） | |
+
+### 8.4 判定框图例分组
+
+| 英文 | 中文 | 备注 |
+|------|------|------|
+| OFFENSE / DEFENSE | 进攻 / 防御 | |
+| BODY & COLLISION | 身体与碰撞 | |
+| PROJECTILE INTERACTION | 飞行道具交互 | |
+
+### 8.5 保留英文的范围
+
+许可证正文与第三方署名（法律文本）；角色名筛选列表（专有名词，暂以英文呈现）；连段记法与指令记号（{2}A、236P 等）；内部诊断日志与 CSV 列名；ini 键名；按键名（F1–F9、Home、Numpad 0 等）。

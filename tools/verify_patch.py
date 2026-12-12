@@ -179,6 +179,61 @@ def main():
     print(f"菜单构建器 3 处 lea（0x23c83/0x23df0/0x23e13）指向自建数组：{n_hit} 处")
     assert n_hit == 3, "菜单构建器范围重定向不完整"
 
+    # 4f. lea 字符串重定向独立校验：
+    # a) 每条底稿原文的出现位置，补丁后不得再被任何 lea 指向；
+    # b) 中文串存在于 .wolfzh 且指向它的 lea 数 == 原版中指向原文出现位置的 lea 数。
+    import lea_translations
+    wolfzh_va_base = pe.image_base + wolfzh["va"]
+
+    orig = PE(Path(r"E:/KOF15/WALFMAN-MOD/WOLFMAN_Training_Tools_V1.0.1/game/Mods/WOLFMANTrainingTools/dlls/main.dll"))
+
+    def build_lea_index(blob):
+        idx = {}
+        for i in range(text["roff"], text["roff"] + text["rsize"] - 7):
+            if blob[i] in (0x48, 0x4C) and blob[i + 1] == 0x8D and blob[i + 2] & 0xC7 == 0x05:
+                disp = struct.unpack_from("<i", blob, i + 3)[0]
+                tgt = pe.off2va(i) + 7 + disp
+                idx[tgt] = idx.get(tgt, 0) + 1
+        return idx
+
+    idx_patched = build_lea_index(d)
+    idx_orig = build_lea_index(orig.data)
+
+    def occurrences(blob, src):
+        needle = b"\0" + src.encode("utf-8") + b"\0"
+        out, pos = [], 0
+        while True:
+            idx = blob.find(needle, pos)
+            if idx < 0:
+                return out
+            out.append(idx + 1)
+            pos = idx + 1
+
+    expect_total = 0
+    expect_by_zh = {}
+    ok_rows = 0
+    for src, zh in lea_translations.LEA_TRANSLATIONS:
+        occ_p = [pe.off2va(t) for t in occurrences(d, src)]
+        occ_o = [pe.off2va(t) for t in occurrences(orig.data, src)]
+        for va in occ_p:
+            assert idx_patched.get(va, 0) == 0, f"原文仍被引用：{src!r}"
+        exp = sum(idx_orig.get(va, 0) for va in occ_o)
+        expect_total += exp
+        expect_by_zh[zh] = expect_by_zh.get(zh, 0) + exp
+        if exp:
+            ok_rows += 1
+    for zh, exp in expect_by_zh.items():
+        if exp == 0:
+            continue  # 零命中行不分配中文串（槽位已覆盖或死副本），跳过
+        zneedle = b"\0" + zh.encode("utf-8") + b"\0"
+        zoff = d.find(zneedle, max(wolfzh["roff"] - 1, 0))
+        assert zoff >= 0, f"中文串缺失：{zh!r}"
+        zva = pe.image_base + wolfzh["va"] + (zoff + 1 - wolfzh["roff"])
+        got = idx_patched.get(zva, 0)
+        assert got == exp, f"lea 重定向数不符：{zh!r} 期望 {exp} 实得 {got}"
+    print(f"lea 字符串重定向复核：{ok_rows} 条有效命中，共 {expect_total} 处，原文残留引用 0，全部通过")
+    assert expect_total > 300, "lea 重定向总数异常偏少"
+
     # 5. 默认语言字节态
     patched_sites = 0
     for pat in (b"\xb9\x00\x00\x00\x00\x83\xf9\x02", b"\xb8\x00\x00\x00\x00\x83\xf8\x02",
