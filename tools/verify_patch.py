@@ -14,12 +14,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from wolfman_pe import PE
+from patch_dll import build_ranges
 from capstone import Cs, CS_ARCH_X86, CS_MODE_64
 
 BUILD = Path(__file__).parent.parent / "release" / "build"
 PATCHED = BUILD / "game" / "Mods" / "WOLFMANTrainingTools" / "dlls" / "main.dll"
-RANGES_EXPECT = (0x20, 0xFF, 0x2000, 0x206F, 0x3000, 0x30FF, 0x31F0, 0x31FF,
-                 0xFF00, 0xFFEF, 0x4E00, 0x9FFF, 0)
 
 md = Cs(CS_ARCH_X86, CS_MODE_64)
 
@@ -92,11 +91,19 @@ def main():
         ok &= good
         print(f"  {'OK' if good else 'FAIL'} [{s0:#x}] lang0={g0!r} lang1={g1!r} lang2={g2!r}")
 
-    # 4. 字形范围
-    wolfzh_data = d[wolfzh["roff"]:wolfzh["roff"] + 0x40]
-    got_ranges = struct.unpack_from("<13H", wolfzh_data)
-    assert got_ranges == RANGES_EXPECT, f"范围数组内容不符：{got_ranges}"
-    print(f"自建范围数组 @VA {pe.image_base + wolfzh['va']:#x}：内容正确（13 对，含 0x4E00-0x9FFF）")
+    # 4. 字形范围（从决策表动态构建期望值）
+    zh_list = []
+    with open(Path(__file__).parent / "decisions.tsv", encoding="utf-8", newline="") as f:
+        import csv as _csv
+        for row in _csv.DictReader(f, delimiter="\t"):
+            if row["zh"].strip():
+                zh_list.append(row["zh"].strip())
+    expect, n_cps, n_pairs = build_ranges(zh_list)
+    wolfzh_data = d[wolfzh["roff"]:wolfzh["roff"] + len(expect)]
+    assert wolfzh_data == expect, "范围数组内容不符"
+    assert wolfzh_data[:4] == b"\x20\x00\xff\x00", "Latin-1 基础区间缺失"
+    print(f"自建范围数组 @VA {pe.image_base + wolfzh['va']:#x}：内容正确"
+          f"（Latin-1 + {n_cps} 字符 / {n_pairs} 对区间）")
     # getter 0xc6970
     getter_off = pe.va2off(pe.image_base + 0xC6970)
     (disp,) = struct.unpack_from("<i", d, getter_off + 3)

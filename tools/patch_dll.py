@@ -35,6 +35,33 @@ SECTION_SIZE = 0x2000
 PHT_SIZE = 0x194564
 
 
+def build_ranges(zh_texts):
+    """从译文动态构建 ImGui 字形范围数组：Latin-1 + 全部非 ASCII 字符的精确区间对。
+
+    ImGui 1.89 图集：宽 2048、打包高度上限 32768 行，放不下的字形静默跳过（表现为
+    渲染成 '?'）。全 CJK 区块 0x4E00-0x9FFF（两万码点 × 28 次菜单字体构建）必然超限，
+    必须只收录译文实际用到的字符（约 800 字 + 若干标点）。
+    """
+    cps = set()
+    for t in zh_texts:
+        for ch in t:
+            if ord(ch) > 0xFF:
+                cps.add(ord(ch))
+    assert all(c <= 0xFFFF for c in cps), "存在超出 BMP 的字符"
+    codes = sorted(cps)
+    pairs = []
+    for c in codes:
+        if pairs and c == pairs[-1][1] + 1:
+            pairs[-1][1] = c
+        else:
+            pairs.append([c, c])
+    out = [0x20, 0xFF]
+    for a, b in pairs:
+        out += [a, b]
+    out.append(0)   # ImGui 以首个元素为 0 的"对"终止，单个 0 字结尾即可
+    return struct.pack(f"<{len(out)}H", *out), len(codes), len(pairs)
+
+
 def find_call_sites(data, pe, target_rva, pat_len=5):
     """扫描 .text 中 call rel32 指向 target_rva 的位置（文件偏移）。"""
     text = next(s for s in pe.sections if s["name"] == ".text")
@@ -136,7 +163,9 @@ def main():
         for row in csv.DictReader(f, delimiter="\t"):
             if row["zh"].strip():
                 decisions.append((int(row["slot"], 16), row["zh"].strip()))
-    print(f"决策表：{len(decisions)} 个槽位")
+    RANGES_ARRAY, n_cps, n_pairs = build_ranges([z for _, z in decisions])
+    print(f"决策表：{len(decisions)} 个槽位；字形范围：Latin-1 + {n_cps} 个字符（{n_pairs} 对区间，"
+          f"{len(RANGES_ARRAY)} 字节）")
 
     slots = sorted(scan_slots(pe))
     slot_targets = dict(slots)
