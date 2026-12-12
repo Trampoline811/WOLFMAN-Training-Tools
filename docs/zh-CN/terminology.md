@@ -151,3 +151,17 @@
 技术名词：Install.bat、Uninstall.bat、ZIP、SHA256SUMS.txt、UE4SS、Dear ImGui、PolyHook 2.0、Font Awesome Free、IconFontCppHeaders、Alibaba PuHuiTi（阿里巴巴普惠体）、MIT、ko-fi.com、OBS、Game Capture / Display Capture、CSV、TXT、MD、README。
 文件与路径：Win64\WOLFMAN_Backups\<date>、Win64\Mods\WOLFMANTrainingTools\Data\、native_adv_trace.csv、native_adv_context.txt、training_state.txt、docs/FEATURE_INVENTORY.md 等。
 语言名：English / Français / Darija (Latin)（法语、达里贾语）。
+
+## 七、UI 汉化译名补充（v1.0.1-cn.1）
+
+Mod 界面文案的二进制汉化以本表与 menu-reference.md 为译名基准；全部界面译文的机器可读底稿在仓库 `tools/decisions.tsv`（122 个槽位：槽位地址、英文原文、中文译文），修改译文应先改该表再重新执行补丁脚本。
+
+| 英文 | 中文 | 备注 |
+|------|------|------|
+| Safe Jump Analyzer and Library | 安全跳分析器与套路库 | 「套路库」为本版新增译法，指分析器附带的套路收藏 |
+| Meaty Analyzer and Library | 压起身分析器与套路库 | 同上 |
+| Advanced Meter Indicators | 高级帧数指标 | 高级页副标题 |
+| Settings and Languages | 设置与语言 | 设置页副标题 |
+| About and Credits | 关于与致谢 | 关于页副标题 |
+| Save State / Load State | 即时存档 / 读取状态 | 存档页副标题 |
+| 中文 | 语言下拉首项 | 顶替原「Darija (Latin)」槽位 |

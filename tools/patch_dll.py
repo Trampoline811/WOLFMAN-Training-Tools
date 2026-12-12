@@ -1,0 +1,329 @@
+"""main.dll 二进制汉化补丁脚本（v2：追加节方案）。
+
+改动点（全部经反汇编/内存核实）：
+1. 追加新节 .wolfzh（8KB 只读数据）：存放全部中文串与自建字形范围数组
+2. ~122 个 lang0 指针槽 → 新中文串
+3. 文本字体字形范围：全库搜索 {0x20,0xFF,0} 形态范围数组的 lea 引用 → 重定向自建数组
+4. ranges getter 调用 0xc6960 → 0xc6970；重写 0xc6970 的 lea 目标
+5. 默认语言回退 mov ecx,1 → mov ecx,0（模式 B9 01 00 00 00 83 F9 02）
+6. 新节头 + SizeOfImage + PE 校验和
+
+用法：python tools/patch_dll.py [--dry-run] [--dll 原版路径] [--out 输出路径]
+"""
+import struct
+import sys
+import csv
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+from wolfman_pe import PE, DEFAULT_DLL
+from extract_strings import scan_slots, read_utf8
+
+TOOLS = Path(__file__).parent
+BUILD = TOOLS.parent / "release" / "build"
+
+RANGES_ARRAY = struct.pack("<13H", 0x20, 0xFF, 0x2000, 0x206F, 0x3000, 0x30FF,
+                           0x31F0, 0x31FF, 0xFF00, 0xFFEF, 0x4E00, 0x9FFF, 0)
+
+RVA_GETTER_OLD = 0xC6960
+RVA_GETTER_FREE = 0xC6970
+RVA_ADDFONT = 0xC2EB0
+OLD_RANGES_SIG = b"\x20\x00\xff\x00\x00\x00"   # {0x20,0xFF,0} 范围数组特征
+SECTION_NAME = b".wolfzh\0\0"
+SECTION_SIZE = 0x2000
+
+PHT_SIZE = 0x194564
+
+
+def find_call_sites(data, pe, target_rva, pat_len=5):
+    """扫描 .text 中 call rel32 指向 target_rva 的位置（文件偏移）。"""
+    text = next(s for s in pe.sections if s["name"] == ".text")
+    out = []
+    for i in range(text["roff"], text["roff"] + text["rsize"] - pat_len):
+        if data[i] != 0xE8:
+            continue
+        (rel,) = struct.unpack_from("<i", data, i + 1)
+        if (pe.off2va(i) + 5 + rel) - pe.image_base == target_rva:
+            out.append(i)
+    return out
+
+
+def find_font_blobs(data, pe):
+    """定位 AddFontFromMemoryTTF 调用现场：回溯字节模式找 blob 地址与大小。"""
+    sites = find_call_sites(data, pe, RVA_ADDFONT)
+    blobs = []
+    for i in sites:
+        blob_va = size = None
+        lo = max(0, i - 0x80)
+        scan = data[lo:i]
+        # lea rdx,[rip+disp32]：48 8D 15 —— 取最靠近 call 的一个
+        j = scan.rfind(b"\x48\x8d\x15")
+        if j >= 0:
+            (disp,) = struct.unpack_from("<i", scan, j + 3)
+            ins_off = lo + j
+            blob_va = pe.off2va(ins_off) + 7 + disp
+        # mov r8d, imm32：41 B8 —— 取最靠近 call 的一个
+        j = scan.rfind(b"\x41\xb8")
+        if j >= 0:
+            (size,) = struct.unpack_from("<I", scan, j + 2)
+        if blob_va is None or size is None:
+            raise RuntimeError(f"AddFont 调用 @VA {pe.off2va(i):#x} 未能定位 blob/大小")
+        blobs.append((pe.off2va(i), blob_va, size))
+    return blobs
+
+
+def find_ranges_array_leas(data, pe):
+    """找 .rdata 中所有 {0x20,0xFF,0} 形态的范围数组及其 .text lea 引用。"""
+    rd = next(s for s in pe.sections if s["name"] == ".rdata")
+    arrays = []
+    pos = rd["roff"]
+    end = rd["roff"] + rd["rsize"]
+    while True:
+        idx = data.find(OLD_RANGES_SIG, pos, end)
+        if idx < 0:
+            break
+        arrays.append(idx)
+        pos = idx + 1
+    refs = []
+    text = next(s for s in pe.sections if s["name"] == ".text")
+    for i in range(text["roff"], text["roff"] + text["rsize"] - 7):
+        if data[i] not in (0x48, 0x4C) or data[i + 1] != 0x8D:
+            continue
+        if data[i + 2] & 0xC7 != 0x05:
+            continue
+        (disp,) = struct.unpack_from("<i", data, i + 3)
+        tgt_va = pe.off2va(i) + 7 + disp
+        try:
+            toff = pe.va2off(tgt_va)
+        except ValueError:
+            continue
+        if toff in arrays:
+            refs.append((i, toff))
+    return arrays, refs
+
+
+def main():
+    dry = "--dry-run" in sys.argv
+    dll = DEFAULT_DLL
+    if "--dll" in sys.argv:
+        dll = Path(sys.argv[sys.argv.index("--dll") + 1])
+    out_path = BUILD / "game" / "Mods" / "WOLFMANTrainingTools" / "dlls" / "main.dll"
+    if "--out" in sys.argv:
+        out_path = Path(sys.argv[sys.argv.index("--out") + 1])
+
+    pe = PE(dll)
+    data = bytearray(pe.data)
+    changes = []
+    print(f"原 DLL：{dll}（{len(pe.data)} 字节，ImageBase {pe.image_base:#x}）")
+
+    # ---------- 0. 字体现场核实 ----------
+    blobs = find_font_blobs(data, pe)
+    print("字体加载现场：")
+    for call_va, blob_va, size in blobs:
+        kind = "PuHuiTi 文本字体" if size == PHT_SIZE else "FontAwesome 图标字体"
+        # 核实 sfnt 魔数
+        boff = pe.va2off(blob_va)
+        magic = bytes(data[boff:boff + 4])
+        print(f"  call@{call_va:#x}  blob@{blob_va:#x}  size {size:#x}  {kind}  sfnt={magic!r}")
+        assert magic in (b"OTTO", b"\x00\x01\x00\x00", b"true"), "blob 魔数异常"
+    pht_calls = [c for c, b, sz in blobs if sz == PHT_SIZE]
+    fa_calls = [c for c, b, sz in blobs if sz != PHT_SIZE]
+    assert len(pht_calls) == 3 and len(fa_calls) == 1, f"字体现场数量异常：{len(pht_calls)}/{len(fa_calls)}"
+
+    # ---------- 1. 决策表 ----------
+    decisions = []
+    with open(TOOLS / "decisions.tsv", encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f, delimiter="\t"):
+            if row["zh"].strip():
+                decisions.append((int(row["slot"], 16), row["zh"].strip()))
+    print(f"决策表：{len(decisions)} 个槽位")
+
+    slots = sorted(scan_slots(pe))
+    slot_targets = dict(slots)
+    for s, _ in decisions:
+        assert s in slot_targets, f"槽位 {s:#x} 不在扫描结果中"
+
+    # ---------- 2. 追加节 .wolfzh ----------
+    e_lfanew = struct.unpack_from("<I", data, 0x3C)[0]
+    coff = e_lfanew + 4
+    num_sec_off = coff + 2
+    opt_size = struct.unpack_from("<H", data, coff + 16)[0]
+    opt = coff + 20
+    num_sec = struct.unpack_from("<H", data, num_sec_off)[0]
+    sect_align = struct.unpack_from("<I", data, opt + 32)[0]
+    file_align = struct.unpack_from("<I", data, opt + 36)[0]
+    size_of_image = struct.unpack_from("<I", data, opt + 56)[0]
+    st = opt + opt_size
+    last = num_sec - 1
+    last_roff = struct.unpack_from("<I", data, st + last * 40 + 20)[0]
+    last_rsize = struct.unpack_from("<I", data, st + last * 40 + 16)[0]
+    file_end = last_roff + last_rsize
+
+    new_sec_rva = size_of_image
+    new_sec_roff = file_end
+    # 节头空间校验（节表后、.text raw 前需有 40 字节余量且为 0）
+    hdr_end = st + num_sec * 40
+    assert hdr_end + 40 <= next(s["roff"] for s in pe.sections if s["name"] == ".text"), "节头空间不足"
+    assert data[hdr_end:hdr_end + 40] == b"\0" * 40, "节头位置非空"
+
+    assert new_sec_rva % sect_align == 0 and new_sec_roff % file_align == 0, "对齐失败"
+    new_rva = new_sec_rva + SECTION_SIZE
+    struct.pack_into("<I", data, opt + 56, new_rva)  # SizeOfImage
+    hdr = struct.pack("<8sIIIIIIHHI", SECTION_NAME, SECTION_SIZE, new_sec_rva,
+                      SECTION_SIZE, new_sec_roff, 0, 0, 0, 0,
+                      0x40000040)  # CNT_INITIALIZED_DATA | MEM_READ
+    data[hdr_end:hdr_end + 40] = hdr
+    struct.pack_into("<H", data, num_sec_off, num_sec + 1)
+    data.extend(b"\0" * SECTION_SIZE)
+    print(f"新节 .wolfzh：RVA {new_sec_rva:#x}  raw {new_sec_roff:#x}  大小 {SECTION_SIZE:#x}"
+          f"  SizeOfImage {size_of_image:#x}→{new_rva:#x}")
+
+    zh_base_off = new_sec_roff
+
+    def alloc(size, align=16):
+        nonlocal zh_base_off
+        cur = (zh_base_off + align - 1) & ~(align - 1)
+        end = cur + size
+        assert end <= new_sec_roff + SECTION_SIZE, "新节空间不足"
+        zh_base_off = end
+        return cur
+
+    # 范围数组
+    ranges_off = alloc(len(RANGES_ARRAY) + 1, align=4)
+    data[ranges_off:ranges_off + len(RANGES_ARRAY)] = RANGES_ARRAY
+    ranges_va = pe.image_base + next(s["va"] for s in pe.sections if s["name"] == ".data") \
+        + 0  # 占位，下面用新节 VA 直接算
+    new_sec_va = pe.image_base + new_sec_rva
+    ranges_va = new_sec_va + (ranges_off - new_sec_roff)
+
+    # 中文串
+    zh_ptr = {}
+    for _, zh in decisions:
+        if zh in zh_ptr:
+            continue
+        blob = zh.encode("utf-8") + b"\0"
+        off = alloc(len(blob))
+        data[off:off + len(blob)] = blob
+        zh_ptr[zh] = new_sec_va + (off - new_sec_roff)
+    print(f"字形范围数组 @{ranges_va:#x}；中文串 {len(zh_ptr)} 个（去重后），"
+          f"占用 {zh_base_off - new_sec_roff:#x}/{SECTION_SIZE:#x} 字节")
+
+    # ---------- 3. 指针槽改写 ----------
+    for s, zh in decisions:
+        old_q = struct.unpack_from("<Q", data, s)[0]
+        new_q = zh_ptr[zh]
+        struct.pack_into("<Q", data, s, new_q)
+        changes.append(("ptr", s, old_q, new_q, zh))
+
+    # ---------- 4. 字形范围重定向 ----------
+    # 4a. 所有引用 {0x20,0xFF,0} 数组的 lea → 自建数组
+    arrays, refs = find_ranges_array_leas(data, pe)
+    print(f"旧 {bytes.fromhex('2000ff000000')[:6]!r} 形态范围数组：{len(arrays)} 处 "
+          f"{[hex(a) for a in arrays]}；lea 引用 {len(refs)} 处")
+    for i, toff in refs:
+        (disp,) = struct.unpack_from("<i", data, i + 3)
+        new_disp = ranges_va - (pe.off2va(i) + 7)
+        struct.pack_into("<i", data, i + 3, new_disp)
+        changes.append(("lea-disp", i + 3, disp, new_disp, f"ranges 数组 @{toff:#x} 重定向"))
+
+    # 4b. getter 0xc6960 的调用者 → 0xc6970
+    calls_old = find_call_sites(data, pe, RVA_GETTER_OLD)
+    for i in calls_old:
+        old_rel = struct.unpack_from("<i", data, i + 1)[0]
+        new_rel = (pe.image_base + RVA_GETTER_FREE) - (pe.off2va(i) + 5)
+        struct.pack_into("<i", data, i + 1, new_rel)
+        changes.append(("call", i, old_rel, new_rel, "ranges getter 0xc6960→0xc6970"))
+    # 4c. 重写 0xc6970 体内 lea disp → 自建数组
+    getter_off = pe.va2off(pe.image_base + RVA_GETTER_FREE)
+    assert data[getter_off:getter_off + 2] == b"\x48\x8d", "getter 结构与预期不符"
+    (old_disp,) = struct.unpack_from("<i", data, getter_off + 3)
+    new_disp = ranges_va - (pe.image_base + RVA_GETTER_FREE + 7)
+    struct.pack_into("<i", data, getter_off + 3, new_disp)
+    changes.append(("lea-disp", getter_off + 3, old_disp, new_disp, "getter 0xc6970 返回自建数组"))
+
+    # 4d. FontAwesome 范围数组未被误改的核实：FA 现场 arg6 目标应含 PUA 区间
+    # （其 arg6 lea 的目标数组含 0xE000-0xF8FF，与 0x20FF 签名不同，理论上不会命中 4a）
+    # 抽查：重扫 4a 之后的 lea 引用目标是否仍指向旧数组（应为 0）
+    _, refs_after = find_ranges_array_leas(data, pe)
+    assert len(refs_after) == 0, "仍有旧范围数组引用未重定向"
+
+    # ---------- 5. 默认语言回退 ----------
+    # 语言索引选择模式：mov e32reg,1; cmp e32reg,2; … mov e32reg2,8; cmov…
+    # 三种寄存器变体全扫，逐处反汇编验证"紧随 cmp,2 的 16 字节内出现 imm8=8 的 mov 与 cmov"。
+    from capstone import Cs, CS_ARCH_X86, CS_MODE_64
+    md = Cs(CS_ARCH_X86, CS_MODE_64)
+    text = next(s for s in pe.sections if s["name"] == ".text")
+    variants = [
+        (b"\xb9\x01\x00\x00\x00\x83\xf9\x02", b"\xb9\x00\x00\x00\x00\x83\xf9\x02", "ecx"),
+        (b"\xb8\x01\x00\x00\x00\x83\xf8\x02", b"\xb8\x00\x00\x00\x00\x83\xf8\x02", "eax"),
+        (b"\xba\x01\x00\x00\x00\x83\xfa\x02", b"\xba\x00\x00\x00\x00\x83\xfa\x02", "edx"),
+    ]
+    n_patched = n_skipped = 0
+    TEST_PATS = (b"\x48\x85", b"\x4d\x85", b"\x4c\x85", b"\x85\xc0",
+                 b"\x85\xd2", b"\x85\xc9", b"\x85\xff", b"\x85\xdb")
+    for pat, rep, regname in variants:
+        pos = text["roff"]
+        while True:
+            idx = data.find(pat, pos, text["roff"] + text["rsize"])
+            if idx < 0:
+                break
+            # 判别特征：cmp 之后 0x14 字节内有 cmov，且前 0x40 字节内
+            # 有全局设置指针判空（test reg,reg）——排除其他 0/1/2 枚举默认值
+            window = bytes(data[idx:idx + 8 + 0x14])
+            ins_list = list(md.disasm(window, pe.off2va(idx)))
+            has_cmov = any(ins.mnemonic.startswith("cmov") for ins in ins_list[2:])
+            has_test = any(p in data[idx - 0x40:idx] for p in TEST_PATS)
+            if has_cmov and has_test:
+                data[idx:idx + len(pat)] = rep
+                changes.append(("default-lang", idx, 1, 0, f"mov {regname},1 → 0（默认语言）"))
+                n_patched += 1
+            else:
+                print(f"!! 默认语言候选未通过验证，跳过 @file {idx:#x}: {window.hex(' ')}")
+                n_skipped += 1
+            pos = idx + len(pat)
+    print(f"默认语言回退补丁：{n_patched} 处（跳过 {n_skipped} 处）")
+
+    # ---------- 6. 校验 ----------
+    errs = 0
+    for s, zh in decisions:
+        q = struct.unpack_from("<Q", data, s)[0]
+        assert pe.image_base + new_sec_rva <= q < pe.image_base + new_sec_rva + SECTION_SIZE
+        toff = new_sec_roff + (q - new_sec_va)
+        got = data[toff:data.find(b"\0", toff)].decode("utf-8", "replace")
+        if got != zh:
+            print(f"!! 校验失败 slot {s:#x}: {got!r} != {zh!r}")
+            errs += 1
+    assert errs == 0, f"{errs} 个槽位校验失败"
+
+    # ---------- 7. 校验和 ----------
+    struct.pack_into("<I", data, pe.checksum_off, 0)
+    total = len(data)
+    acc = 0
+    i = 0
+    while i + 1 < total:
+        acc += struct.unpack_from("<H", data, i)[0]
+        acc = (acc & 0xFFFF) + (acc >> 16)
+        i += 2
+    if total % 2:
+        acc += data[-1]
+        acc = (acc & 0xFFFF) + (acc >> 16)
+    acc = (acc & 0xFFFF) + (acc >> 16)
+    struct.pack_into("<I", data, pe.checksum_off, acc)
+
+    print(f"\n改动总数：{len(changes)}；文件大小 {len(pe.data):#x} → {len(data):#x}")
+    if dry:
+        print("[dry-run] 不落盘")
+        return
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_bytes(data)
+    print(f"已写出：{out_path}")
+    BUILD.mkdir(parents=True, exist_ok=True)
+    with open(BUILD / "patch_audit.txt", "w", encoding="utf-8") as f:
+        f.write(f"source: {dll}\ncategory\toffset\told\tnew\tnote\n")
+        for kind, off, old, new, note in changes:
+            f.write(f"{kind}\t{off:#x}\t{old:#x}\t{new:#x}\t{note}\n")
+    print(f"审计日志：{BUILD / 'patch_audit.txt'}")
+
+
+if __name__ == "__main__":
+    main()

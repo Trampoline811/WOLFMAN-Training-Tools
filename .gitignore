@@ -13,5 +13,9 @@ docs/zh-CN/*.pdf
 # 打包输出目录
 release/
 
+# Python 构建产物与可再生成的中间分析输出
+__pycache__/
+tools/out/
+
 # 本机交接文档（含本地路径）
 handoff.md

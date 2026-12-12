@@ -1,0 +1,123 @@
+slot	run	kind	darija_now	english	french	zh
+0x1808a8	13	nav0title1	Frame Meter	Frame Meter	Frame Meter	帧数表
+0x1808c0	13	nav0title2	Frame Meter	Frame Meter	Frame Meter	帧数表
+0x1808d8	13	nav0desc	Jouj barres dyal P1 o P2, HUD Advantage o chkel.	Synchronized P1 / P2 timelines, HUD advantage and appearance.	Barres P1 / P2 synchronisees, avantage HUD et apparence.	同步显示玩家 1 / 玩家 2 的帧数条、HUD 帧数优势与外观。
+0x1808f8	13	nav1title1	Advanced	Advanced	Avance	高级
+0x180910	13	nav1title2	Advanced Meter Indicators	Advanced Meter Indicators	Indicateurs avances du meter	高级帧数指标
+0x180928	13	nav1desc	Mo2achirat tajribiya foq l-meter.	Experimental readouts drawn on top of the meter.	Indicateurs experimentaux affiches sur le meter.	在帧数表上方叠加的实验性读数。
+0x180948	13	nav2title1	Hitbox Viewer	Hitbox Viewer	Hitbox Viewer	判定框查看器
+0x180960	13	nav2title2	Hitbox Viewer	Hitbox Viewer	Hitbox Viewer	判定框查看器
+0x180978	13	nav2desc	Hitboxes, hurtboxes, pushboxes, throwboxes o projectiles.	Hitboxes, hurtboxes, pushboxes, throw boxes and projectiles.	Hitboxes, hurtboxes, pushboxes, throw boxes et projectiles.	攻击判定框、受击判定框、推挤框、投技判定框与飞行道具。
+0x180998	13	nav3title1	Safe Jump	Safe Jump	Safe Jump	安全跳
+0x1809b0	13	nav3title2	Safe Jump Analyzer and Library	Safe Jump Analyzer and Library	Analyseur et bibliotheque Safe Jump	安全跳分析器与套路库
+0x1809c8	13	nav3desc	Testi timing dyal jump-in mora knockdown.	Check jump-in timing after knockdown and keep your setups.	Verifier le timing du saut apres mise au sol et garder ses setups.	检查倒地后跳入攻击的时机，并保存你的套路。
+0x1809e8	13	nav4title1	Meaty	Meaty	Meaty	压起身
+0x180a00	13	nav4title2	Meaty Analyzer and Library	Meaty Analyzer and Library	Analyseur et bibliotheque Meaty	压起身分析器与套路库
+0x180a18	13	nav4desc	Testi timing dyal derba m3a nhoud dyal lkhassm.	Check attack timing against opponent wake-up and keep your setups.	Verifier le timing du coup au reveil adverse et garder ses setups.	对照对手起身时机检查攻击帧数，并保存你的套路。
+0x180a38	13	nav5title1	Combo Library	Combo Library	Combos	连段库
+0x180a50	13	nav5title2	Combo Library	Combo Library	Bibliotheque de combos	连段库
+0x180a68	13	nav5desc	Combos dyal community o dyalk.	Community combos and your own.	Combos de la communaute et les votres.	社区连段与你的个人连段。
+0x180a88	13	nav6title1	Community Library	Community Library	Communaute	社区连段库
+0x180aa0	13	nav6title2	Community Library	Community Library	Bibliotheque communautaire	社区连段库
+0x180ab8	13	nav6desc	Safe jumps, meaties o combos mn community.	Safe jumps, meaties and combos from the community.	Safe jumps, meaties et combos de la communaute.	来自社区的安全跳、压起身与连段。
+0x180ad8	13	nav7title1	Personal Setups	Personal Setups	Mes setups	个人套路
+0x180af0	13	nav7title2	Personal Setups	Personal Setups	Mes setups	个人套路
+0x180b08	13	nav7desc	Notebook dyalk: setups, combos o notes.	Your notebook of setups, combos and notes.	Votre carnet de setups, combos et notes.	你的训练笔记：套路、连段与备注。
+0x180b28	13	nav8title1	Exchange History	Exchange History	Historique	交锋记录
+0x180b40	13	nav8title2	Exchange History	Exchange History	Historique des echanges	交锋记录
+0x180b58	13	nav8desc	L-echanges li dazo f had session.	Previous exchanges recorded in this session.	Echanges precedents de cette session.	本会话中记录的历次交锋。
+0x180b78	13	nav9title1	Guide	Guide	Guide	指南
+0x180b90	13	nav9title2	Guide	Guide	Guide	指南
+0x180ba8	13	nav9desc	Kifach t-9ra l-meter o l-lwan.	How to read the meter and its colours.	Comment lire le meter et ses couleurs.	如何读取帧数表及其颜色含义。
+0x180bc8	13	nav10title1	Settings	Settings	Parametres	设置
+0x180be0	13	nav10title2	Settings and Languages	Settings and Languages	Parametres et langues	设置与语言
+0x180bf8	13	nav10desc	Logha, hajm l-menu o l-preferences.	Language, menu scale and preferences.	Langue, echelle du menu et preferences.	语言、菜单缩放与偏好设置。
+0x180c18	13	nav11title1	About	About	A propos	关于
+0x180c30	13	nav11title2	About and Credits	About and Credits	A propos et credits	关于与致谢
+0x180c48	13	nav11desc	WOLFMAN Training Tools, credits o licences.	WOLFMAN Training Tools, credits and licences.	WOLFMAN Training Tools, credits et licences.	WOLFMAN Training Tools、致谢与许可信息。
+0x180c68	13	nav12title1	Save State	Save State	Save State	即时存档
+0x180c80	13	nav12title2	Save State / Load State	Save State / Load State	Save State / Load State	即时存档 / 读取状态
+0x180c98	13	nav12desc	Sauvegardi o rje3 l-state dyal combat f Training offline.	Save and restore the battle state in offline Training.	Sauvegarder et restaurer l'etat du combat en entrainement hors ligne.	在离线训练模式中保存与恢复战斗状态。
+0x180e78	23	quad	Chouf zones dyal derba, jsm, throw o garde.	Show attack, vulnerable, throw, collision and guard zones. Adjust visibility, colors and transparency.	Afficher les zones d attaque, vulnerabilite, saisie, collision et garde. Regler visibilite, couleurs et transparence.	显示攻击判定框、受击判定框、投技判定框、推挤框与防御判定框；可调整可见性、颜色与不透明度。
+0x180e98	23	quad	Jouj barres kaybeyno frames dyal P1 o P2. Total howa moddat derba; Advantage howa lfar9 f retour dyal controle.	Two synchronized timelines. Startup, Active and Recovery describe a move; Total is its duration. Advantage compares return to control; positive means earlier, negative later.	Deux barres synchronisees. Startup, Active et Recovery decrivent le coup; Total est sa duree. Advantage compare le retour au controle.	两条同步的时间线：启动帧（Startup）、持续帧（Active）与恢复帧（Recovery）刻画一个招式，总帧数是其时长；帧数优势比较双方恢复行动权的先后，正值代表更快恢复行动。
+0x180eb8	23	quad	Gap howa frames libres bin jouj derbat f garde. 0F: true blockstring observee.	Gap counts observed free frames between blocked attacks. 0F: no observed gap (true blockstring).	Gap compte les frames libres observees entre deux coups bloques. 0F: true blockstring observee.	间隙（Gap）统计被防御攻击之间观测到的自由帧；0F 表示未观测到间隙（真实连续防御）。
+0x180ed8	23	quad	Hop, Hyper Hop, Jump o Super Jump: Pre, Air, Land, Total.	Shows preparation, air time, landing and total for each player independently.	Affiche preparation, duree aerienne, atterrissage et total pour chaque joueur.	分玩家独立显示起跳前摇、滞空时间、落地恢复与总时长。
+0x180ef8	23	quad	Testi setup mora knockdown contre reversal.	Analyze jump attack timing after knockdown and record setups. Confirm against reversals in training.	Analyser le timing du saut apres mise au sol et noter les setups. Tester contre les reversals.	分析倒地后跳入攻击的时机并记录套路；可在训练中对照逆转技验证。
+0x180f18	23	quad	Testi timing dyal derba m3a nhoud dyal lkhassm.	Analyze attack timing around opponent wake-up and record setups.	Analyser le timing du coup au reveil adverse et noter les setups.	分析对手起身前后攻击的时机并记录套路。
+0x180f38	23	quad	Kteb combos dyalk ola chouf community library.	Record personal combos or browse community entries.	Enregistrer ses combos ou consulter la bibliotheque communautaire.	记录个人连段，或浏览社区条目。
+0x180f58	23	quad	Chouf les echanges li dazo f session.	Review previous recorded exchanges during this session.	Consulter les echanges precedents de la session.	回看本会话中记录的历次交锋。
+0x180f78	23	quad	Barre kat7bes mora combat, kat3awd tkhdem m3a derba jdida.	Automatically holds the last exchange on screen; resumes on new combat. Does not pause the game.	Conserve automatiquement le dernier echange; reprend au prochain combat. Ne met pas le jeu en pause.	自动将最后一次交锋停留在画面上，新战斗开始后恢复刷新；不会暂停游戏。
+0x180f98	23	quad	F Frame Meter > Advanced / Diagnostics, bda recording, testi, 7bes o copi CSV.	In Frame Meter > Advanced / Diagnostics, start recording, perform the test, then stop and copy diagnostic CSV. Observations are not certified engine ticks.	Dans Frame Meter > Advanced / Diagnostics, lancer, tester, arreter puis copier le CSV. Echantillons non certifies comme frames moteur.	在「帧数表 > 高级 / 诊断」中开始记录，完成测试后停止并复制诊断 CSV；观测样本并非经认证的引擎逐帧数据。
+0x1810c0	24	quad	Bidayat derba 9bel matwli active.	Frames before the attack becomes active.	Frames avant activation de l attaque.	攻击判定生效之前的帧数。
+0x1810e8	25	quad	Derba t9der t9iss lkhassm.	Attack can make contact.	Attaque capable de toucher.	攻击判定可以命中。
+0x181110	26	quad	W9t bach trje3 t7kem f personnage.	Time before control returns.	Temps avant retour du controle.	恢复行动权之前的时间。
+0x181138	27	quad	Lkhassm ma y9derch yt7rek mora derba.	Opponent is reacting to a hit.	Reaction a un coup recu.	对手正在承受命中硬直。
+0x181160	28	quad	Lkhassm mazal f garde.	Opponent is locked in block reaction.	Reaction de garde.	对手处于防御硬直。
+0x181188	29	quad	Twa9of mo2aqqat dyal animation.	Observed stop flag; potential hitstop.	Arret observe; hitstop potentiel.	观测到卡帧标志，可能为命中停顿（Hitstop）。
+0x1811b0	30	quad	Frames libres bin derbat.	Observed free frames between attacks.	Frames libres observees entre attaques.	观测到攻击之间的自由帧（自由间隙）。
+0x1811d8	31	quad	Personnage f 7ala 3adiya.	Neutral or free state.	Etat neutre ou libre.	中立状态（自由行动）。
+0x181200	32	quad	Frames 9bel ten9iza.	Preparation before leaving ground.	Preparation avant le saut.	离地之前的起跳前摇。
+0x181228	33	quad	Personnage f lhwa.	Airborne movement.	Deplacement aerien.	滞空移动。
+0x181250	34	quad	Frames mora lhbot.	Observed landing recovery.	Recuperation observee a l atterrissage.	观测到的落地恢复。
+0x181278	35	quad	Momkin tgardi.	Observed guard-ready state.	Etat de garde disponible observe.	观测到防御就绪状态。
+0x1812a0	36	quad	Animation dyal throw.	Throw sequence.	Sequence de projection.	投技序列。
+0x1812c8	37	quad	Personnage mchdoud.	Captured by a throw.	Personnage saisi.	被投技捕捉。
+0x1812f0	38	quad	Personnage tay7.	Knockdown reaction.	Reaction de mise au sol.	倒地反应。
+0x181318	39	quad	Nhoud b tech.	Recovery roll / ukemi.	Relevement technique.	受身（倒地受身翻滚）。
+0x181340	40	quad	Phase dyal derba mazal majhoula.	Unclassified attack phase.	Phase d attaque non classee.	未分类的攻击阶段。
+0x181368	41	quad	Etat majhoul.	Unknown state.	Etat inconnu.	未知状态。
+0x181520	43	tri	Bla scenario	No scenario	Aucun scenario	无场景
+0x181538	43	tri	Wa9ef neutral	Neutral standing position	Position neutre debout	中立站立位置
+0x181550	43	tri	Ga3d o nagez	Crouching and jumping	Accroupi et saut	下蹲与跳跃
+0x181568	43	tri	Startup / Active / Recovery	Attack startup, active and recovery	Startup, active et recovery	攻击的启动帧、持续帧与恢复帧
+0x181580	43	tri	Hitstun o Blockstun	Hitstun and Blockstun	Hitstun et Blockstun	命中硬直与防御硬直
+0x181598	43	tri	Knockdown o Wake-up	Knockdown and Wake-up	Mise au sol et reveil	倒地与起身
+0x1815b0	43	tri	Projectiles	Projectile situations	Projectiles	飞行道具场景
+0x1815c8	43	tri	Combos	Combo situations	Combos	连段场景
+0x1815e0	43	tri	Supers o MAX Mode	Super attacks and MAX Mode	Supers et MAX Mode	超必杀技与极限模式
+0x1815f8	43	tri	Tbdal l-jiha	Side switching	Changement de cote	换边
+0x181610	43	tri	Load nfs snapshot bzaf	Repeated loading of the same snapshot	Chargement repete du meme snapshot	重复读取同一快照
+0x181628	43	tri	Bzaf dyal slots	Multiple independent slots	Plusieurs emplacements independants	多个独立槽位
+0x181640	43	tri	Reset dyal Training	Training Mode reset	Reinitialisation de l'entrainement	训练模式重置
+0x181658	43	tri	Tbdal personnage / stage	Character and stage changes	Changement de personnage / stage	角色与场地切换
+0x181670	43	tri	Khrouj mn Training	Leaving Training Mode	Quitter l'entrainement	退出训练模式
+0x181688	43	tri	Save/Load twil (stress)	Long repeated Save/Load sequences	Longues sequences Save/Load	长时间反复的 Save/Load 序列
+0x1816a0	43	tri	Memoire o objets	Memory leaks and invalid object access	Fuites memoire et acces invalides	内存泄漏与无效对象访问
+0x1816b8	43	tri	Frame Meter mora Load	Frame Meter consistency after loading	Coherence du Frame Meter apres chargement	读取后帧数表的一致性
+0x1816d0	43	tri	Rfd snapshots ma-mtwaf9inch	Rejection of incompatible snapshots	Rejet des snapshots incompatibles	拒绝不兼容的快照
+0x1818a0	67	tri	METER	METER	METER	帧数表
+0x1818d0	68	tri	VISUALIZER	VISUALIZER	VISUALISEUR	可视化
+0x181900	69	tri	TRAINING	TRAINING	ENTRAINEMENT	训练
+0x181930	70	tri	ANALYZERS	ANALYZERS	ANALYSEURS	分析器
+0x181960	71	tri	LIBRARIES	LIBRARIES	BIBLIOTHEQUES	连段库
+0x181990	72	tri	HELP	HELP	AIDE	帮助
+0x1e85b8	76	tri	State t-sauvegarda b naja7	State Saved Successfully	Etat sauvegarde avec succes	状态保存成功
+0x1e85d0	76	tri	State t-chargea b naja7	State Loaded Successfully	Etat charge avec succes	状态读取成功
+0x1e85e8	76	tri	Slot khawi	Empty Slot	Emplacement vide	空槽位
+0x1e8600	76	tri	Snapshot ma-salhach	Invalid Snapshot	Snapshot invalide	无效快照
+0x1e8618	76	tri	Khass Training Mode	Training Mode Required	Mode Entrainement requis	需要训练模式
+0x1e8630	76	tri	Snapshot ma-b9ach mtwaf9	Snapshot No Longer Compatible	Snapshot plus compatible	快照不再兼容
+0x1e8648	76	tri	Save State ma-khdamch f l-intiqal	Save State Unavailable During Transition	Save State indisponible pendant la transition	场景过渡期间无法即时存档
+0x1e8660	76	tri	Save State ma-mtwafrach f had build	Save State unavailable on this build	Save State indisponible sur cette version	当前版本不支持即时存档
+0x1e8678	76	tri	Slot t-msse7	Slot deleted	Emplacement supprime	槽位已删除
+0x1e8690	76	tri	Kolchi t-msse7	All slots cleared	Tous les emplacements effaces	已清空全部槽位
+0x1e86a8	76	tri	Tlab f l-intidar	Request already pending	Requete deja en attente	已有待处理的请求
+0x1e86c0	76	tri	L-3amaliya fchlat	Operation failed	Echec de l'operation	操作失败
+0x1e86d8	76	tri	Self-test naje7	Round-trip self-test passed	Auto-test aller-retour reussi	往返自检通过
+0x1e86f0	76	tri	Self-test fchel	Round-trip self-test failed	Auto-test aller-retour echoue	往返自检失败
+0x1e8708	76	tri	L-memoire dyal snapshots wslat l-7add - 3awed tl3eb	Snapshot memory limit reached - restart the game to reset	Limite memoire des snapshots atteinte - redemarrez le jeu	快照内存已达上限——重启游戏以重置
+0x37d250	93	tri	Blassa dyal derba	Attack box	Zone d'attaque	攻击判定框
+0x37d268	93	tri	Blassa dyal throw	Throw box	Zone de projection	投技判定框
+0x37d280	93	tri	Projectile	Projectile	Projectile	飞行道具
+0x37d298	93	tri	Blassa dyal garde	Guard box	Zone de garde	防御判定框
+0x37d2b0	93	tri	Invulnerability	Invulnerability	Invulnerabilite	无敌
+0x37d2c8	93	tri	Parry	Parry	Parade	弹反
+0x37d2e0	93	tri	Parry dyal throw	Throw parry	Parade de projection	对投弹反
+0x37d2f8	93	tri	7odod dyal jsm	Pushbox	Zone de collision	推挤框
+0x37d310	93	tri	Blassa fin katdreb	Hurtbox	Zone vulnerable	受击判定框
+0x37d328	93	tri	Blassa fin katched	Throw hurtbox	Zone de saisie	被投判定框
+0x37d340	93	tri	Derba f lard	Ground follow-up	Suivi au sol	倒地追击
+0x37d358	93	tri	Guard trigger	Guard trigger	Declencheur de garde	防御触发
+0x37d370	93	tri	Reflect projectile	Projectile reflect	Renvoi de projectile	道具反射
+0x37d388	93	tri	Cancel projectile	Projectile negate	Annulation de projectile	道具消除
+0x3dc3a0	106	dropdown	Darija (Latin)	English	Francais	中文

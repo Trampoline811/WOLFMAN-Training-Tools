@@ -1,0 +1,162 @@
+"""补丁后 main.dll 独立复核（不依赖补丁脚本的中间状态）。
+
+校验项：
+1. PE 头完整性：7 节、.wolfzh 就位、SizeOfImage、校验和
+2. 122 个决策槽：指向 → 中文串逐字一致
+3. 三元组语义抽查：补丁后按 lang0/1/2 读取应为 中/英/法
+4. 字形范围补丁：旧数组引用清零、getter 与 lea 全部指向自建数组、数组内容正确
+5. 默认语言 11 处字节态
+"""
+import struct
+import sys
+import csv
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+from wolfman_pe import PE
+from capstone import Cs, CS_ARCH_X86, CS_MODE_64
+
+BUILD = Path(__file__).parent.parent / "release" / "build"
+PATCHED = BUILD / "game" / "Mods" / "WOLFMANTrainingTools" / "dlls" / "main.dll"
+RANGES_EXPECT = (0x20, 0xFF, 0x2000, 0x206F, 0x3000, 0x30FF, 0x31F0, 0x31FF,
+                 0xFF00, 0xFFEF, 0x4E00, 0x9FFF, 0)
+
+md = Cs(CS_ARCH_X86, CS_MODE_64)
+
+
+def main():
+    pe = PE(PATCHED)
+    d = pe.data
+    ok = True
+
+    # 1. 头
+    names = [s["name"] for s in pe.sections]
+    print(f"节表：{names}")
+    assert names[-1] == ".wolfzh", "新节缺失"
+    wolfzh = pe.sections[-1]
+    e_lfanew = struct.unpack_from("<I", d, 0x3C)[0]
+    opt = e_lfanew + 4 + 20
+    soi = struct.unpack_from("<I", d, opt + 56)[0]
+    expect_soi = wolfzh["va"] + wolfzh["vsize"]
+    print(f"SizeOfImage {soi:#x}（新节末端 {expect_soi:#x}）")
+    assert soi == expect_soi, "SizeOfImage 不一致"
+    acc = 0
+    tmp = bytearray(d)
+    struct.pack_into("<I", tmp, pe.checksum_off, 0)
+    raw = bytes(tmp)
+    i = 0
+    while i + 1 < len(raw):
+        acc += struct.unpack_from("<H", raw, i)[0]
+        acc = (acc & 0xFFFF) + (acc >> 16)
+        i += 2
+    if len(raw) % 2:
+        acc += raw[-1]
+        acc = (acc & 0xFFFF) + (acc >> 16)
+    acc = (acc & 0xFFFF) + (acc >> 16)
+    print(f"PE 校验和：文件 {pe.checksum:#x} / 重算 {acc:#x}")
+    assert pe.checksum == acc, "校验和不一致"
+
+    def read_va_str(va):
+        toff = pe.va2off(va)
+        return d[toff:d.find(b"\0", toff)].decode("utf-8", "replace")
+
+    # 2. 决策槽
+    n = 0
+    with open(Path(__file__).parent / "decisions.tsv", encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f, delimiter="\t"):
+            if not row["zh"].strip():
+                continue
+            s = int(row["slot"], 16)
+            q = struct.unpack_from("<Q", d, s)[0]
+            got = read_va_str(q)
+            if got != row["zh"].strip():
+                print(f"!! slot {s:#x}: {got!r} != {row['zh']!r}")
+                ok = False
+            n += 1
+    print(f"决策槽校验：{n} 个全部通过" if ok else "决策槽校验：存在失败")
+
+    # 3. 三元组语义抽查（导航卡 0/6/12、分区标题、下拉框）
+    checks = [
+        (0x1808a8, 0x1808b0, 0x1808b8, "帧数表", "Frame Meter", "Frame Meter"),
+        (0x180a88, 0x180a90, 0x180a98, "社区连段库", "Community Library", "Communaute"),
+        (0x180c68, 0x180c70, 0x180c78, "即时存档", "Save State", "Save State"),
+        (0x1818a0, 0x1818a8, 0x1818b0, "帧数表", "METER", "METER"),
+        (0x1818d0, 0x1818d8, 0x1818e0, "可视化", "VISUALIZER", "VISUALISEUR"),
+        (0x3dc3a0, 0x3dc3a8, 0x3dc3b0, "中文", "English", "Francais"),
+    ]
+    for s0, s1, s2, e0, e1, e2 in checks:
+        g0 = read_va_str(struct.unpack_from("<Q", d, s0)[0])
+        g1 = read_va_str(struct.unpack_from("<Q", d, s1)[0])
+        g2 = read_va_str(struct.unpack_from("<Q", d, s2)[0])
+        good = (g0, g1, g2) == (e0, e1, e2)
+        ok &= good
+        print(f"  {'OK' if good else 'FAIL'} [{s0:#x}] lang0={g0!r} lang1={g1!r} lang2={g2!r}")
+
+    # 4. 字形范围
+    wolfzh_data = d[wolfzh["roff"]:wolfzh["roff"] + 0x40]
+    got_ranges = struct.unpack_from("<13H", wolfzh_data)
+    assert got_ranges == RANGES_EXPECT, f"范围数组内容不符：{got_ranges}"
+    print(f"自建范围数组 @VA {pe.image_base + wolfzh['va']:#x}：内容正确（13 对，含 0x4E00-0x9FFF）")
+    # getter 0xc6970
+    getter_off = pe.va2off(pe.image_base + 0xC6970)
+    (disp,) = struct.unpack_from("<i", d, getter_off + 3)
+    tgt = pe.image_base + 0xC6970 + 7 + disp
+    assert tgt == pe.image_base + wolfzh["va"], f"getter 目标异常：{tgt:#x}"
+    print(f"getter 0xc6970 → {tgt:#x}（自建数组）正确")
+    # 旧 getter 0xc6960 调用者应为 0
+    text = next(s for s in pe.sections if s["name"] == ".text")
+    old_calls = 0
+    for i in range(text["roff"], text["roff"] + text["rsize"] - 5):
+        if d[i] != 0xE8:
+            continue
+        (rel,) = struct.unpack_from("<i", d, i + 1)
+        if (pe.off2va(i) + 5 + rel) - pe.image_base == 0xC6960:
+            old_calls += 1
+    print(f"旧 getter 0xc6960 残留调用：{old_calls} 处")
+    assert old_calls == 0
+    # 旧 {0x20,0xFF,0} 数组的 lea 引用应为 0
+    rd = next(s for s in pe.sections if s["name"] == ".rdata")
+    sig = b"\x20\x00\xff\x00\x00\x00"
+    old_refs = 0
+    pos = rd["roff"]
+    old_arrays = []
+    while True:
+        idx = d.find(sig, pos, rd["roff"] + rd["rsize"])
+        if idx < 0:
+            break
+        old_arrays.append(idx)
+        pos = idx + 1
+    for i in range(text["roff"], text["roff"] + text["rsize"] - 7):
+        if d[i] not in (0x48, 0x4C) or d[i + 1] != 0x8D or d[i + 2] & 0xC7 != 0x05:
+            continue
+        (disp,) = struct.unpack_from("<i", d, i + 3)
+        tgt = pe.off2va(i) + 7 + disp
+        try:
+            toff = pe.va2off(tgt)
+        except ValueError:
+            continue
+        if toff in old_arrays:
+            old_refs += 1
+    print(f"旧范围数组残留 lea 引用：{old_refs} 处")
+    assert old_refs == 0
+
+    # 5. 默认语言字节态
+    patched_sites = 0
+    for pat in (b"\xb9\x00\x00\x00\x00\x83\xf9\x02", b"\xb8\x00\x00\x00\x00\x83\xf8\x02",
+                b"\xba\x00\x00\x00\x00\x83\xfa\x02"):
+        pos = text["roff"]
+        while True:
+            idx = d.find(pat, pos, text["roff"] + text["rsize"])
+            if idx < 0:
+                break
+            patched_sites += 1
+            pos = idx + 1
+    print(f"默认语言补丁后字节态：{patched_sites} 处（应为 11）")
+    assert patched_sites == 11
+
+    print("\n复核结论：" + ("全部通过" if ok else "存在失败项"))
+    assert ok
+
+
+if __name__ == "__main__":
+    main()
