@@ -147,6 +147,38 @@ def main():
     print(f"旧范围数组残留 lea 引用：{old_refs} 处")
     assert old_refs == 0
 
+    # 菜单构建器的 ASCII 数组 {0x20,0x7E,0}：残留引用应为 0，且三处已知
+    # lea 现场（0x23c83/0x23df0/0x23e13）现在都应指向自建数组
+    ascii_sig = b"\x20\x00\x7e\x00\x00\x00"
+    ascii_arrays = []
+    pos = rd["roff"]
+    while True:
+        idx = d.find(ascii_sig, pos, rd["roff"] + rd["rsize"])
+        if idx < 0:
+            break
+        ascii_arrays.append(idx)
+        pos = idx + 1
+    new_sec_va_base = pe.image_base + wolfzh["va"]
+    known_sites = (0x23C83, 0x23DF0, 0x23E13)
+    n_hit = 0
+    for i in range(text["roff"], text["roff"] + text["rsize"] - 7):
+        if d[i] not in (0x48, 0x4C) or d[i + 1] != 0x8D or d[i + 2] & 0xC7 != 0x05:
+            continue
+        (disp,) = struct.unpack_from("<i", d, i + 3)
+        site_rva = pe.off2va(i) - pe.image_base
+        tgt = pe.off2va(i) + 7 + disp
+        if tgt == new_sec_va_base:
+            if site_rva in known_sites:
+                n_hit += 1
+            continue
+        try:
+            toff = pe.va2off(tgt)
+        except ValueError:
+            continue
+        assert toff not in ascii_arrays, f"ASCII 数组残留引用 @{pe.off2va(i):#x}"
+    print(f"菜单构建器 3 处 lea（0x23c83/0x23df0/0x23e13）指向自建数组：{n_hit} 处")
+    assert n_hit == 3, "菜单构建器范围重定向不完整"
+
     # 5. 默认语言字节态
     patched_sites = 0
     for pat in (b"\xb9\x00\x00\x00\x00\x83\xf9\x02", b"\xb8\x00\x00\x00\x00\x83\xf8\x02",

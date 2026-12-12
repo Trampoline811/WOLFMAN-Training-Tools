@@ -3,10 +3,13 @@
 改动点（全部经反汇编/内存核实）：
 1. 追加新节 .wolfzh（8KB 只读数据）：存放全部中文串与自建字形范围数组
 2. ~122 个 lang0 指针槽 → 新中文串
-3. 文本字体字形范围：全库搜索 {0x20,0xFF,0} 形态范围数组的 lea 引用 → 重定向自建数组
+3. 文本字体字形范围：{0x20,0xFF,0} 数组的 lea 引用 → 重定向自建数组
 4. ranges getter 调用 0xc6960 → 0xc6970；重写 0xc6970 的 lea 目标
-5. 默认语言回退 mov ecx,1 → mov ecx,0（模式 B9 01 00 00 00 83 F9 02）
-6. 新节头 + SizeOfImage + PE 校验和
+5. 菜单字体构建器（0x23be0）的真实范围数组 {0x20,0x7E,0}（纯 ASCII，28 个菜单
+   字体构建全部经 lea rbp 引用它；英法文串均为去重音 ASCII，故原作者只配 ASCII）
+   ——3 处 lea（0x23c83/0x23df0/0x23e13）重定向自建数组。此项为中文能否渲染的关键。
+6. 默认语言回退 mov ecx,1 → mov ecx,0（模式 B9 01 00 00 00 83 F9 02）
+7. 新节头 + SizeOfImage + PE 校验和
 
 用法：python tools/patch_dll.py [--dry-run] [--dll 原版路径] [--out 输出路径]
 """
@@ -127,6 +130,26 @@ def find_ranges_array_leas(data, pe):
         if toff in arrays:
             refs.append((i, toff))
     return arrays, refs
+
+
+def find_lea_refs_to(data, pe, target_offs):
+    """找 .text 中 lea rip→ 指定文件偏移集合的全部引用（文件偏移, 目标文件偏移）。"""
+    text = next(s for s in pe.sections if s["name"] == ".text")
+    refs = []
+    for i in range(text["roff"], text["roff"] + text["rsize"] - 7):
+        if data[i] not in (0x48, 0x4C) or data[i + 1] != 0x8D:
+            continue
+        if data[i + 2] & 0xC7 != 0x05:
+            continue
+        (disp,) = struct.unpack_from("<i", data, i + 3)
+        tgt_va = pe.off2va(i) + 7 + disp
+        try:
+            toff = pe.va2off(tgt_va)
+        except ValueError:
+            continue
+        if toff in target_offs:
+            refs.append((i, toff))
+    return refs
 
 
 def main():
@@ -275,6 +298,33 @@ def main():
     # 抽查：重扫 4a 之后的 lea 引用目标是否仍指向旧数组（应为 0）
     _, refs_after = find_ranges_array_leas(data, pe)
     assert len(refs_after) == 0, "仍有旧范围数组引用未重定向"
+
+    # 4e. 菜单字体构建器（0x23be0）实际使用的范围数组：{0x20,0x7E,0} 纯 ASCII。
+    # 28 个菜单字体构建的 glyph_ranges 全部来自该数组的 lea（lea rbp,[rip+..]），
+    # 原作者因英法文串均为去重音 ASCII 而只配了 ASCII。这是前两轮"问号"的真正根因。
+    ascii_sig = b"\x20\x00\x7e\x00\x00\x00"   # {0x20,0x7E,0}
+    rd = next(s for s in pe.sections if s["name"] == ".rdata")
+    ascii_arrays = []
+    pos = rd["roff"]
+    while True:
+        idx = data.find(ascii_sig, pos, rd["roff"] + rd["rsize"])
+        if idx < 0:
+            break
+        ascii_arrays.append(idx)
+        pos = idx + 1
+    ascii_refs = find_lea_refs_to(data, pe, set(ascii_arrays))
+    print(f"ASCII 范围数组 {{0x20,0x7E,0}}：{len(ascii_arrays)} 处 "
+          f"{[hex(pe.off2va(a) - pe.image_base) for a in ascii_arrays]}；"
+          f"lea 引用 {len(ascii_refs)} 处")
+    assert len(ascii_refs) == 3, f"菜单构建器 lea 引用数异常：{len(ascii_refs)}（应为 3）"
+    for i, toff in ascii_refs:
+        (disp,) = struct.unpack_from("<i", data, i + 3)
+        new_disp = ranges_va - (pe.off2va(i) + 7)
+        struct.pack_into("<i", data, i + 3, new_disp)
+        changes.append(("lea-disp", i + 3, disp, new_disp,
+                        f"菜单构建器 ASCII 范围 @{pe.off2va(toff):#x} → 自建数组"))
+    ascii_refs_after = find_lea_refs_to(data, pe, set(ascii_arrays))
+    assert len(ascii_refs_after) == 0, "仍有 ASCII 范围数组引用未重定向"
 
     # ---------- 5. 默认语言回退 ----------
     # 语言索引选择模式：mov e32reg,1; cmp e32reg,2; … mov e32reg2,8; cmov…
