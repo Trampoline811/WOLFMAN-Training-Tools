@@ -188,7 +188,9 @@ def main():
         for row in csv.DictReader(f, delimiter="\t"):
             if row["zh"].strip():
                 decisions.append((int(row["slot"], 16), row["zh"].strip()))
-    RANGES_ARRAY, n_cps, n_pairs = build_ranges([z for _, z in decisions])
+    from lea_translations import LEA_TRANSLATIONS
+    RANGES_ARRAY, n_cps, n_pairs = build_ranges(
+        [z for _, z in decisions] + [z for _, z in LEA_TRANSLATIONS])
     print(f"决策表：{len(decisions)} 个槽位；字形范围：Latin-1 + {n_cps} 个字符（{n_pairs} 对区间，"
           f"{len(RANGES_ARRAY)} 字节）")
 

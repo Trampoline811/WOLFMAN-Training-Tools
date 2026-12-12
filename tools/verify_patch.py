@@ -98,6 +98,8 @@ def main():
         for row in _csv.DictReader(f, delimiter="\t"):
             if row["zh"].strip():
                 zh_list.append(row["zh"].strip())
+    import lea_translations
+    zh_list += [z for _, z in lea_translations.LEA_TRANSLATIONS]
     expect, n_cps, n_pairs = build_ranges(zh_list)
     wolfzh_data = d[wolfzh["roff"]:wolfzh["roff"] + len(expect)]
     assert wolfzh_data == expect, "范围数组内容不符"
