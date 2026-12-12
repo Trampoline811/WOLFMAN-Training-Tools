@@ -1,0 +1,17 @@
+# 二进制与发行产物（仓库只存文本与源）
+*.dll
+*.exe
+*.zip
+*.7z
+*.pak
+*.ttf
+*.otf
+
+# 中文版 PDF 手册体积较大，随 Release 附件分发，不入库
+docs/zh-CN/*.pdf
+
+# 打包输出目录
+release/
+
+# 本机交接文档（含本地路径）
+handoff.md
