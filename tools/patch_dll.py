@@ -35,7 +35,21 @@ RVA_GETTER_FREE = 0xC6970
 RVA_ADDFONT = 0xC2EB0
 OLD_RANGES_SIG = b"\x20\x00\xff\x00\x00\x00"   # {0x20,0xFF,0} 范围数组特征
 SECTION_NAME = b".wolfzh\0\0"
-SECTION_SIZE = 0x6000
+SECTION_SIZE = 0x8000
+
+# 40px 叠加层字体（F1 帧数表徽章/大字）只使用 HUD 区域的短串；
+# 给它单独的、较小的字形范围，避免与 28 个菜单字体争抢同一个 ImGui 图集。
+HUD_LEA_RANGES = ((0x8300, 0x8500), (0xE000, 0x12200))
+HUD_EXTRA_SOURCES = {
+    "TRAINING GATE LOCKED", "LIVE - EXPERIMENTAL", "OFFLINE TRAINING",
+    "READY (offline Training)", "WAITING FOR LIVE FRAME METER",
+    "PLAYER DATA UNAVAILABLE", "INVALID COMBAT DATA", "SUSPENDED - %s",
+    "RETRYING", "SAFE JUMP", "UNSAFE JUMP", "PERFECT MEATY",
+    # F1 判定器/安全跳结论（部分经数据表而非 lea 引用）
+    "Pending", "WakeContact (untested)", "Blocked (reversal blocked)",
+    "Hit (unsafe)", "NoContact", "Inconclusive", "Perfect", "Late", "Early",
+    "Whiff (no contact)", "NOT INITIALIZED",
+}
 
 PHT_SIZE = 0x194564
 
@@ -154,6 +168,40 @@ def find_lea_refs_to(data, pe, target_offs):
     return refs
 
 
+def collect_hud_zh(data, pe, translations):
+    """收集 F1 叠加层 40px 字体实际绘制的短串译文。
+
+    判定依据：该原文存在落在 HUD 状态名/帧数框代码区（0x8300-0x8500、
+    0xE000-0x12200）的 lea 现场；另加训练门/状态横幅等固定文案。
+    """
+    text = next(s for s in pe.sections if s["name"] == ".text")
+    refs = {}
+    for i in range(text["roff"], text["roff"] + text["rsize"] - 7):
+        if data[i] not in (0x48, 0x4C) or data[i + 1] != 0x8D or data[i + 2] & 0xC7 != 0x05:
+            continue
+        (disp,) = struct.unpack_from("<i", data, i + 3)
+        tgt = pe.off2va(i) + 7 + disp
+        refs.setdefault(tgt, []).append(pe.off2va(i) - pe.image_base)
+    out, seen = [], set()
+    for src, zh in translations:
+        needle = b"\0" + src.encode("utf-8") + b"\0"
+        hit = src in HUD_EXTRA_SOURCES
+        pos = 0
+        while not hit:
+            idx = data.find(needle, pos)
+            if idx < 0:
+                break
+            for site in refs.get(pe.off2va(idx + 1), []):
+                if any(lo <= site < hi for lo, hi in HUD_LEA_RANGES):
+                    hit = True
+                    break
+            pos = idx + 1
+        if hit and zh not in seen:
+            seen.add(zh)
+            out.append(zh)
+    return out
+
+
 def main():
     dry = "--dry-run" in sys.argv
     dll = DEFAULT_DLL
@@ -191,8 +239,13 @@ def main():
     from lea_translations import LEA_TRANSLATIONS
     RANGES_ARRAY, n_cps, n_pairs = build_ranges(
         [z for _, z in decisions] + [z for _, z in LEA_TRANSLATIONS])
-    print(f"决策表：{len(decisions)} 个槽位；字形范围：Latin-1 + {n_cps} 个字符（{n_pairs} 对区间，"
-          f"{len(RANGES_ARRAY)} 字节）")
+    hud_zh = collect_hud_zh(data, pe, LEA_TRANSLATIONS)
+    HUD_RANGES_ARRAY, hud_cps, hud_pairs = build_ranges(hud_zh)
+    assert len(hud_zh) >= 40, f"HUD 文案过少：{len(hud_zh)}"
+    print(f"决策表：{len(decisions)} 个槽位；菜单字形范围：Latin-1 + {n_cps} 个字符"
+          f"（{n_pairs} 对区间，{len(RANGES_ARRAY)} 字节）；"
+          f"HUD 40px 范围：{len(hud_zh)} 条短串、{hud_cps} 个字符（{hud_pairs} 对，"
+          f"{len(HUD_RANGES_ARRAY)} 字节）")
 
     slots = sorted(scan_slots(pe))
     slot_targets = dict(slots)
@@ -244,13 +297,14 @@ def main():
         zh_base_off = end
         return cur
 
-    # 范围数组
+    # 范围数组：先用全量菜单范围，再放一份 HUD 40px 专用的小范围
     ranges_off = alloc(len(RANGES_ARRAY) + 1, align=4)
     data[ranges_off:ranges_off + len(RANGES_ARRAY)] = RANGES_ARRAY
-    ranges_va = pe.image_base + next(s["va"] for s in pe.sections if s["name"] == ".data") \
-        + 0  # 占位，下面用新节 VA 直接算
+    hud_ranges_off = alloc(len(HUD_RANGES_ARRAY) + 1, align=4)
+    data[hud_ranges_off:hud_ranges_off + len(HUD_RANGES_ARRAY)] = HUD_RANGES_ARRAY
     new_sec_va = pe.image_base + new_sec_rva
     ranges_va = new_sec_va + (ranges_off - new_sec_roff)
+    hud_ranges_va = new_sec_va + (hud_ranges_off - new_sec_roff)
 
     # 中文串
     zh_ptr = {}
@@ -282,20 +336,33 @@ def main():
         struct.pack_into("<i", data, i + 3, new_disp)
         changes.append(("lea-disp", i + 3, disp, new_disp, f"ranges 数组 @{toff:#x} 重定向"))
 
-    # 4b. getter 0xc6960 的调用者 → 0xc6970
+    # 4b. 只为 40px 叠加层字体（call @0x4b254）换用 HUD 小范围 getter；
+    # 20px 字体（call @0x4b1b2）继续用 0xc6960，下面把它的返回目标改成全量数组。
     calls_old = find_call_sites(data, pe, RVA_GETTER_OLD)
+    call_rvas = sorted(pe.off2va(i) - pe.image_base for i in calls_old)
+    assert call_rvas == [0x4B1B2, 0x4B254], f"0xc6960 调用点异常：{[hex(x) for x in call_rvas]}"
     for i in calls_old:
+        if pe.off2va(i) - pe.image_base != 0x4B254:
+            continue
         old_rel = struct.unpack_from("<i", data, i + 1)[0]
         new_rel = (pe.image_base + RVA_GETTER_FREE) - (pe.off2va(i) + 5)
         struct.pack_into("<i", data, i + 1, new_rel)
-        changes.append(("call", i, old_rel, new_rel, "ranges getter 0xc6960→0xc6970"))
-    # 4c. 重写 0xc6970 体内 lea disp → 自建数组
+        changes.append(("call", i, old_rel, new_rel, "40px HUD 字体 ranges getter 0xc6960→0xc6970"))
+
+    # 4c. 0xc6970 → HUD 小范围；0xc6960 → 全量菜单范围
     getter_off = pe.va2off(pe.image_base + RVA_GETTER_FREE)
     assert data[getter_off:getter_off + 2] == b"\x48\x8d", "getter 结构与预期不符"
     (old_disp,) = struct.unpack_from("<i", data, getter_off + 3)
-    new_disp = ranges_va - (pe.image_base + RVA_GETTER_FREE + 7)
+    new_disp = hud_ranges_va - (pe.image_base + RVA_GETTER_FREE + 7)
     struct.pack_into("<i", data, getter_off + 3, new_disp)
-    changes.append(("lea-disp", getter_off + 3, old_disp, new_disp, "getter 0xc6970 返回自建数组"))
+    changes.append(("lea-disp", getter_off + 3, old_disp, new_disp, "getter 0xc6970 返回 HUD 专用范围"))
+
+    getter_old_off = pe.va2off(pe.image_base + RVA_GETTER_OLD)
+    assert data[getter_old_off:getter_old_off + 2] == b"\x48\x8d", "旧 getter 结构与预期不符"
+    (old_disp,) = struct.unpack_from("<i", data, getter_old_off + 3)
+    new_disp = ranges_va - (pe.image_base + RVA_GETTER_OLD + 7)
+    struct.pack_into("<i", data, getter_old_off + 3, new_disp)
+    changes.append(("lea-disp", getter_old_off + 3, old_disp, new_disp, "getter 0xc6960 返回全量菜单范围"))
 
     # 4d. FontAwesome 范围数组未被误改的核实：FA 现场 arg6 目标应含 PUA 区间
     # （其 arg6 lea 的目标数组含 0xE000-0xF8FF，与 0x20FF 签名不同，理论上不会命中 4a）

@@ -99,30 +99,53 @@ def main():
             if row["zh"].strip():
                 zh_list.append(row["zh"].strip())
     import lea_translations
+    orig_for_hud = PE(Path(r"E:/KOF15/WALFMAN-MOD/WOLFMAN_Training_Tools_V1.0.1/game/Mods/WOLFMANTrainingTools/dlls/main.dll"))
     zh_list += [z for _, z in lea_translations.LEA_TRANSLATIONS]
     expect, n_cps, n_pairs = build_ranges(zh_list)
     wolfzh_data = d[wolfzh["roff"]:wolfzh["roff"] + len(expect)]
     assert wolfzh_data == expect, "范围数组内容不符"
     assert wolfzh_data[:4] == b"\x20\x00\xff\x00", "Latin-1 基础区间缺失"
-    print(f"自建范围数组 @VA {pe.image_base + wolfzh['va']:#x}：内容正确"
+    print(f"菜单范围数组 @VA {pe.image_base + wolfzh['va']:#x}：内容正确"
           f"（Latin-1 + {n_cps} 字符 / {n_pairs} 对区间）")
-    # getter 0xc6970
-    getter_off = pe.va2off(pe.image_base + 0xC6970)
-    (disp,) = struct.unpack_from("<i", d, getter_off + 3)
-    tgt = pe.image_base + 0xC6970 + 7 + disp
-    assert tgt == pe.image_base + wolfzh["va"], f"getter 目标异常：{tgt:#x}"
-    print(f"getter 0xc6970 → {tgt:#x}（自建数组）正确")
-    # 旧 getter 0xc6960 调用者应为 0
+
+    # HUD 40px 专用小范围：紧跟在菜单范围之后
+    from patch_dll import collect_hud_zh
+    hud_zh = collect_hud_zh(orig_for_hud.data, orig_for_hud, lea_translations.LEA_TRANSLATIONS)
+    hud_expect, hud_cps, hud_pairs = build_ranges(hud_zh)
+    hud_off = d.find(hud_expect, wolfzh["roff"] + len(expect))
+    assert hud_off >= 0, "HUD 范围数组缺失"
+    hud_va = pe.image_base + wolfzh["va"] + (hud_off - wolfzh["roff"])
+    assert d[hud_off:hud_off + len(hud_expect)] == hud_expect
+    print(f"HUD 范围数组 @VA {hud_va:#x}：{len(hud_zh)} 条短串 / {hud_cps} 字符 "
+          f"（{hud_pairs} 对区间）正确")
+
+    # getter 0xc6960 → 全量菜单范围；0xc6970 → HUD 小范围
+    for getter_rva, want_va, name in (
+        (0xC6960, pe.image_base + wolfzh["va"], "全量菜单范围"),
+        (0xC6970, hud_va, "HUD 小范围"),
+    ):
+        getter_off = pe.va2off(pe.image_base + getter_rva)
+        assert d[getter_off:getter_off + 2] == b"\x48\x8d"
+        (disp,) = struct.unpack_from("<i", d, getter_off + 3)
+        tgt = pe.image_base + getter_rva + 7 + disp
+        assert tgt == want_va, f"getter {getter_rva:#x} 目标异常：{tgt:#x} != {want_va:#x}"
+        print(f"getter {getter_rva:#x} → {tgt:#x}（{name}）正确")
+
+    # 0xc6960 只保留 20px 字体调用（0x4b1b2）；0xc6970 由 40px 字体调用（0x4b254）
     text = next(s for s in pe.sections if s["name"] == ".text")
-    old_calls = 0
+    calls_6960, calls_6970 = [], []
     for i in range(text["roff"], text["roff"] + text["rsize"] - 5):
         if d[i] != 0xE8:
             continue
         (rel,) = struct.unpack_from("<i", d, i + 1)
-        if (pe.off2va(i) + 5 + rel) - pe.image_base == 0xC6960:
-            old_calls += 1
-    print(f"旧 getter 0xc6960 残留调用：{old_calls} 处")
-    assert old_calls == 0
+        tgt_rva = (pe.off2va(i) + 5 + rel) - pe.image_base
+        if tgt_rva == 0xC6960:
+            calls_6960.append(pe.off2va(i) - pe.image_base)
+        elif tgt_rva == 0xC6970:
+            calls_6970.append(pe.off2va(i) - pe.image_base)
+    assert calls_6960 == [0x4B1B2], f"0xc6960 调用点异常：{[hex(x) for x in calls_6960]}"
+    assert calls_6970 == [0x4B254], f"0xc6970 调用点异常：{[hex(x) for x in calls_6970]}"
+    print("字体 getter 分工：20px→0xc6960（全量），40px HUD→0xc6970（小范围）")
     # 旧 {0x20,0xFF,0} 数组的 lea 引用应为 0
     rd = next(s for s in pe.sections if s["name"] == ".rdata")
     sig = b"\x20\x00\xff\x00\x00\x00"
