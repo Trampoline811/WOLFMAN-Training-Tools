@@ -182,12 +182,20 @@ def main():
     assert n_hit == 3, "菜单构建器范围重定向不完整"
 
     # 4f. lea 字符串重定向独立校验：
-    # a) 每条底稿原文的出现位置，补丁后不得再被任何 lea 指向；
-    # b) 中文串存在于 .wolfzh 且指向它的 lea 数 == 原版中指向原文出现位置的 lea 数。
+    # a) .rdata 中的字面量出现位置，补丁后不得再被任何 lea 指向；
+    # b) .data 等可写节中的同名文本是全局对象/缓冲区，其 lea 必须保持原目标；
+    # c) 中文串存在于 .wolfzh 且指向它的 lea 数 == 原版中指向 .rdata 出现位置的 lea 数。
     import lea_translations
     wolfzh_va_base = pe.image_base + wolfzh["va"]
 
     orig = PE(Path(r"E:/KOF15/WALFMAN-MOD/WOLFMAN_Training_Tools_V1.0.1/game/Mods/WOLFMANTrainingTools/dlls/main.dll"))
+
+    def orig_sec_of(va):
+        rva = va - orig.image_base
+        for s in orig.sections:
+            if s["va"] <= rva < s["va"] + max(s["vsize"], s["rsize"]):
+                return s["name"]
+        return None
 
     def build_lea_index(blob):
         idx = {}
@@ -215,11 +223,18 @@ def main():
     expect_by_zh = {}
     ok_rows = 0
     for src, zh in lea_translations.LEA_TRANSLATIONS:
-        occ_p = [pe.off2va(t) for t in occurrences(d, src)]
         occ_o = [pe.off2va(t) for t in occurrences(orig.data, src)]
-        for va in occ_p:
-            assert idx_patched.get(va, 0) == 0, f"原文仍被引用：{src!r}"
-        exp = sum(idx_orig.get(va, 0) for va in occ_o)
+        occ_rdata = [va for va in occ_o if orig_sec_of(va) == ".rdata"]
+        occ_writable = [va for va in occ_o if orig_sec_of(va) != ".rdata"]
+        for va in occ_rdata:
+            assert idx_patched.get(va, 0) == 0, f"原文仍被引用：{src!r} @ {va:#x}"
+        for va in occ_writable:
+            n0 = idx_orig.get(va, 0)
+            if n0:
+                assert idx_patched.get(va, 0) == n0, (
+                    f"可写对象/缓冲区引用被改写：{src!r} @ RVA {va - orig.image_base:#x} "
+                    f"原 {n0} 处，补丁后 {idx_patched.get(va, 0)} 处")
+        exp = sum(idx_orig.get(va, 0) for va in occ_rdata)
         expect_total += exp
         expect_by_zh[zh] = expect_by_zh.get(zh, 0) + exp
         if exp:
@@ -233,8 +248,20 @@ def main():
         zva = pe.image_base + wolfzh["va"] + (zoff + 1 - wolfzh["roff"])
         got = idx_patched.get(zva, 0)
         assert got == exp, f"lea 重定向数不符：{zh!r} 期望 {exp} 实得 {got}"
-    print(f"lea 字符串重定向复核：{ok_rows} 条有效命中，共 {expect_total} 处，原文残留引用 0，全部通过")
+    print(f"lea 字符串重定向复核：{ok_rows} 条有效命中，共 {expect_total} 处，"
+          f".rdata 原文残留引用 0，可写对象引用保持，全部通过")
     assert expect_total > 300, "lea 重定向总数异常偏少"
+
+    # 4g. 全局 std::string 对象与可写缓冲区保护抽查：
+    # Unknown @0x3DEFE0、Safe Jump @0x3DEF60、LOCKED @0x3A5740 的 lea 必须保持原目标
+    for site, obj_rva in ((0x15ED58, 0x3DEFE0), (0x15ED88, 0x3DEF60), (0x1E3A8, 0x3A5740)):
+        off_site = pe.va2off(pe.image_base + site)
+        (disp_site,) = struct.unpack_from("<i", d, off_site + 3)
+        tgt = pe.image_base + site + 7 + disp_site
+        assert tgt == pe.image_base + obj_rva, (
+            f"全局对象 lea 被改写：RVA {site:#x} → RVA {tgt - pe.image_base:#x}"
+            f"（应指向 {obj_rva:#x}）")
+    print("对象引用保护：Unknown / Safe Jump / LOCKED 的 3 处 lea 均保持原目标")
 
     # 5. 默认语言字节态
     patched_sites = 0

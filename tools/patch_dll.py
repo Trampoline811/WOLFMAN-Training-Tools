@@ -336,6 +336,17 @@ def main():
     # 三元组的英/法分支）；一并覆盖代码直接 lea 的单语串（HUD 状态名、页脚等）。
     from lea_translations import LEA_TRANSLATIONS
     text_sec = next(s for s in pe.sections if s["name"] == ".text")
+
+    def original_section_of(va):
+        """返回 VA 在原版节表中的节名（忽略新加的 .wolfzh）。"""
+        rva = va - pe.image_base
+        for s in pe.sections:
+            if s["name"] == ".wolfzh":
+                continue
+            if s["va"] <= rva < s["va"] + max(s["vsize"], s["rsize"]):
+                return s["name"]
+        return None
+
     # 预扫描全部 rip-lea，建 目标VA → [指令文件偏移] 索引
     lea_index = {}
     for i in range(text_sec["roff"], text_sec["roff"] + text_sec["rsize"] - 7):
@@ -347,6 +358,7 @@ def main():
 
     n_lea_rows = n_lea_rewrites = 0
     lea_warn = []
+    skip_non_rdata = []
     for src, zh in LEA_TRANSLATIONS:
         needle = b"\0" + src.encode("utf-8") + b"\0"
         occurrences = []
@@ -360,10 +372,20 @@ def main():
         if not occurrences:
             raise RuntimeError(f"lea 底稿原文未找到：{src!r}")
         row_rewrites = 0
+        row_skipped = 0
         for toff in occurrences:
             va = pe.off2va(toff)
             leas = lea_index.get(va, [])
             if not leas:
+                continue
+            sec = original_section_of(va)
+            if sec != ".rdata":
+                # .data 等可写节中的同名文本是全局 std::string 对象的内联缓冲
+                # 或可写缓冲区，指向它的 lea 承载对象语义（赋值、析构、格式化
+                # 写入）。改指只读译文字面量会让 tidy/格式化写入把字面量当对象，
+                # 造成访问违例（第五轮 F1 闪退即 Unknown/Safe Jump 的析构 lea）。
+                skip_non_rdata.append((src, va, sec, len(leas)))
+                row_skipped += len(leas)
                 continue
             if zh in zh_ptr:
                 new_va = zh_ptr[zh]
@@ -382,12 +404,15 @@ def main():
         if row_rewrites:
             n_lea_rows += 1
             n_lea_rewrites += row_rewrites
-        else:
+        elif not row_skipped:
             lea_warn.append(src)
     print(f"lea 字符串重定向：{len(LEA_TRANSLATIONS)} 条底稿，{n_lea_rows} 条命中"
           f"（重定向 {n_lea_rewrites} 处 lea），{len(lea_warn)} 条零命中：")
     for s in lea_warn:
         print(f"  !! 零 lea 引用（未替换）：{s!r}")
+    print(f"非 .rdata 出现位置跳过 {len(skip_non_rdata)} 处（可写对象/缓冲区，保持原引用）：")
+    for src, va, sec, n in skip_non_rdata:
+        print(f"  -- {src!r} @ {sec} RVA {va - pe.image_base:#x}（{n} 处 lea 未改）")
 
     # ---------- 5. 默认语言回退 ----------
     # 语言索引选择模式：mov e32reg,1; cmp e32reg,2; … mov e32reg2,8; cmov…
