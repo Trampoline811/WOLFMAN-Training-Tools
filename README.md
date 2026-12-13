@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="banner.png" alt="WOLFMAN Training Tools 中文版" width="100%">
+<img src="docs/upstream/images/banner.png" alt="WOLFMAN Training Tools 中文版" width="100%">
 
 # WOLFMAN TRAINING TOOLS — 非官方中文版
 
@@ -17,7 +17,7 @@
 
 | 项目 | 说明 |
 |------|------|
-| Mod 界面文案 | F2 菜单全部页面（导航、页面内容、按钮、滑块、提示条、页脚栏）与系统消息约 500 组词条译为中文（原有英/法语在语言切换后仍可用） |
+| Mod 界面文案 | F2 菜单全部页面（导航、页面内容、按钮、滑块、提示条、页脚栏）与系统消息 650 余组词条译为中文（原有英/法语在语言切换后仍可用） |
 | F1 实时帧数框 | 状态名（启动 / 持续 / 恢复 / 受击硬直 等）、汇总行（启动 X / 总计 Y / 优势 Z）、玩家标签、安全跳与压起身徽章全部中文 |
 | 默认语言 | 首次启动即为中文（原版默认是达里雅语槽位，已由中文顶替） |
 | 用户手册 | 24 页中文 PDF 随发行包附带，也可单独下载 |
@@ -52,6 +52,16 @@
 - 上游项目：[mfoubah-cmyk/WOLFMAN-Training-Tools](https://github.com/mfoubah-cmyk/WOLFMAN-Training-Tools)（MIT License，Copyright (c) 2026 WOLFMAN / Mohamed Oubah）
 - 本仓库的修改同样以 **MIT** 发布；第三方组件许可见 [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) 与 [NOTICE.md](NOTICE.md)。
 - 本 Mod 仅限**离线训练模式**使用，不修改联机行为；对游戏账号或存档的风险由使用者自行承担。
+
+## 仓库结构
+
+| 路径 | 内容 |
+|------|------|
+| `game/`、`installer/`、`Install.bat`、`Uninstall.bat` | 上游安装包内的文本文件与安装脚本，保持相对布局，供安装器校验与追溯 |
+| `docs/zh-CN/` | 中文手册源文件与翻译底稿（术语表、菜单对照） |
+| `docs/upstream/` | 上游 README 的横幅与截图；英文 PDF 仅本地留存，不入库 |
+| `tools/` | 二进制补丁、独立复核与打包脚本 |
+| `release/` | 本机打包输出（已忽略，不入库） |
 
 ## 版本与校验
 

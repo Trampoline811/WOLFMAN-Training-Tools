@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="banner.png" alt="WOLFMAN Training Tools (Chinese Edition)" width="100%">
+<img src="docs/upstream/images/banner.png" alt="WOLFMAN Training Tools (Chinese Edition)" width="100%">
 
 # WOLFMAN TRAINING TOOLS — Unofficial Chinese Edition
 
@@ -15,7 +15,7 @@ English | [中文](README.md)
 
 ## What is localized
 
-- **Mod UI text**: all F2 menu pages (navigation, page content, buttons, sliders, hint bars, footer) and system messages (~500 strings) translated into Chinese. English and French remain selectable (F2 → Settings → Language).
+- **Mod UI text**: all F2 menu pages (navigation, page content, buttons, sliders, hint bars, footer) and system messages (650+ strings) translated into Chinese. English and French remain selectable (F2 → Settings → Language).
 - **F1 live frame meter**: state names (Startup / Active / Recovery / Hitstun …), the summary line (Startup X / Total Y / Advantage Z), player labels, and Safe Jump / Meaty badges are all in Chinese.
 - **Default language**: Chinese on first launch (the Chinese text replaces the Moroccan Darija slot, which is no longer available).
 - **User guide**: a 24-page Chinese PDF ships with the release package and is also downloadable separately.
@@ -50,6 +50,16 @@ The full Chinese user guide is inside the release package (`WOLFMAN_Training_Too
 - Upstream: [mfoubah-cmyk/WOLFMAN-Training-Tools](https://github.com/mfoubah-cmyk/WOLFMAN-Training-Tools) (MIT License, Copyright (c) 2026 WOLFMAN / Mohamed Oubah)
 - Modifications in this repository are published under **MIT** as well; third-party components are listed in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) and [NOTICE.md](NOTICE.md).
 - Offline training use only. Use at your own risk.
+
+## Repository layout
+
+| Path | Contents |
+|------|----------|
+| `game/`, `installer/`, `Install.bat`, `Uninstall.bat` | Text files and installer scripts from the upstream package, kept in their relative layout for verification and provenance |
+| `docs/zh-CN/` | Chinese guide sources and translation assets (glossary, menu reference) |
+| `docs/upstream/` | Banner and screenshots from the upstream README; the English PDF is kept locally only, not tracked |
+| `tools/` | Binary patch, independent verification and packaging scripts |
+| `release/` | Local build output (ignored) |
 
 ## Version
 
